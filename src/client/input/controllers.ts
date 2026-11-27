@@ -1,11 +1,11 @@
 import { CHEAT_CODES } from '../../shared/cheats/cheats.js';
-import type { GameSession } from '../session/session.js';
+import type { GameMediator } from '../session/gameMediator.js';
 import { settings } from '../settings/settings.js';
 import { closeSettings, handleBindingKey, handleBindingMouse, isSettingsOpen, openSettings } from '../settings/settingsPanel.js';
 
 /** Facade client: menu buttons. */
 export class MenuController {
-  public constructor(private readonly session: GameSession) {
+  public constructor(private readonly session: GameMediator) {
     const codeInput = document.querySelector<HTMLInputElement>('#codeInput')!;
     this.on('#createButton', () => void session.createRoom());
     this.on('#joinButton', () => void session.joinRoom(codeInput.value));
@@ -28,7 +28,7 @@ export class MenuController {
 export class KeyboardController {
   private typed = ''; // last 3 letters, for cheat codes
 
-  public constructor(private readonly session: GameSession, canvas: HTMLCanvasElement) {
+  public constructor(private readonly session: GameMediator, canvas: HTMLCanvasElement) {
     window.addEventListener('keydown', event => this.onKeyDown(event));
     window.addEventListener('keyup', event => session.releaseKey(event.code));
     window.addEventListener('blur', () => session.releaseAllKeys());

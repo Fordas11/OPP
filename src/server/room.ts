@@ -51,7 +51,7 @@ export class Room implements GameCollection<Member> {
   }
 
   public restartIfOver(): void {
-    if (this.game?.state.phase === 'over') this.begin();
+    if (this.game?.state.phase === 'victory' || this.game?.state.phase === 'defeat') this.begin();
   }
 
   public handleInput(socket: WebSocket, input: PlayerInput): void {

@@ -1,12 +1,14 @@
 const MAX_LINES = 5;
 const LINE_TIME = 6000; // ms a line stays on screen
 
-/** Facade subsystem: the console input and its answers. ~ opens it, Enter sends, Esc or ~ closes. */
+import type { GameMediator } from './gameMediator.js';
+
+/** Mediator colleague: it sends console text only through GameMediator. */
 export class ConsolePanel {
   private readonly input = document.querySelector<HTMLInputElement>('#consoleInput')!;
   private readonly log = document.querySelector<HTMLElement>('#consoleLog')!;
 
-  public constructor(onSubmit: (text: string) => void) {
+  public constructor(private readonly mediator: GameMediator) {
     // The game must not see the keys typed here (WASD would move the knight).
     this.input.addEventListener('keydown', event => {
       event.stopPropagation();
@@ -14,7 +16,7 @@ export class ConsolePanel {
         const text = this.input.value.trim();
         if (text) {
           this.print(`> ${text}`);
-          onSubmit(text);
+          this.mediator.sendConsole(text);
         }
         this.close();
       } else if (event.key === 'Escape' || event.code === 'Backquote') {

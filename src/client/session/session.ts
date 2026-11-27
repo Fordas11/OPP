@@ -8,14 +8,16 @@ import { ServerConnection } from './network.js';
 import { ScreenManager } from './screens.js';
 import { Smoothing } from './smoothing.js';
 import { settings } from '../settings/settings.js';
+import type { GameMediator } from './gameMediator.js';
 
 /** Facade: controllers only talk to this; it drives connection, screens, input and smoothing. */
-export class GameSession {
+/** Facade and Mediator: it coordinates menu, keyboard and console colleagues. */
+export class GameSession implements GameMediator {
   private readonly connection = new ServerConnection();
   private readonly screens = new ScreenManager();
   private readonly input = new InputState();
   private readonly smoothing = new Smoothing();
-  private readonly consolePanel = new ConsolePanel(text => this.connection.send({ type: 'console', text }));
+  private readonly consolePanel = new ConsolePanel(this);
   private myId = 0;
   private state: GameState | null = null;
 
@@ -70,6 +72,7 @@ export class GameSession {
   public shoot(): void { this.input.requestShoot(); }
   public sendCheat(code: string): void { this.connection.send({ type: 'cheat', code }); }
   public undoCheat(): void { this.connection.send({ type: 'undo-cheat' }); }
+  public sendConsole(text: string): void { this.connection.send({ type: 'console', text }); }
   public openConsole(): void {
     this.input.releaseAllKeys();
     this.consolePanel.open();
@@ -144,8 +147,8 @@ export class GameSession {
 
     this.state = next;
     this.smoothing.onState(next, this.myId, performance.now());
-    if (next.phase === 'over' && this.screens.currentScreen() !== 'over') {
-      this.screens.setText('#finalLevel', `You reached floor ${next.level}.`);
+    if ((next.phase === 'victory' || next.phase === 'defeat') && this.screens.currentScreen() !== 'over') {
+      this.screens.setText('#finalLevel', next.phase === 'victory' ? 'Victory! You cleared floor 5.' : `Defeat on floor ${next.level}.`);
       this.input.releaseAllKeys();
       this.consolePanel.close();
       this.screens.showScreen('over');

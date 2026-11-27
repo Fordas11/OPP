@@ -60,7 +60,7 @@ export interface Effect {
 
 export interface GameState {
   level: number;
-  phase: 'playing' | 'over';
+  phase: 'playing' | 'transition' | 'victory' | 'defeat';
   banner: number;
   players: Player[];
   enemies: Enemy[];

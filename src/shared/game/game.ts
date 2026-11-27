@@ -14,6 +14,8 @@ import { strategyFor } from '../enemies/enemyStrategies.js';
 import { EffectObserver, GameEventPublisher } from '../events/gameEvents.js';
 import { themeForLevel, visualsFrom, type FloorRules, type ThemeFactory } from '../themes/themeFactory.js';
 import { Sword, UPGRADES, type Weapon } from '../weapons/weapon.js';
+import { PlayerCheckpoint, type PlayerMemento } from './playerMemento.js';
+import { DefeatState, FloorTransitionState, PlayingState, type GameLifecycleState, VictoryState } from './gameLifecycleState.js';
 
 const NO_INPUT: PlayerInput = { up: false, down: false, left: false, right: false, aim: 0, attack: false, shoot: false, seq: 0 };
 const LAST_LEVEL = 5;
@@ -34,11 +36,14 @@ export class Game {
   private readonly upgradesEarned = new Map<number, number>();
   private readonly cheats = new Map<number, CheatInvoker>();
   private readonly cheatReceivers = new Map<number, CheatReceiver>();
+  /** Caretaker: keeps opaque mementos, but cannot inspect their contents. */
+  private readonly checkpoints = new Map<number, PlayerMemento>();
   private arrows: Arrow[] = [];
   private pickups: Pickup[];
   private readonly damageChain = createDamageChain();
   private theme: ThemeFactory;
   private floorRules: FloorRules;
+  private lifecycle: GameLifecycleState;
 
   public constructor(difficulty: Difficulty, playerIds: number[]) {
     this.settings = DIFFICULTIES[difficulty];
@@ -72,6 +77,8 @@ export class Game {
       this.cheatReceivers.set(id, new CheatReceiver(this.state.players.find(p => p.id === id)!, this.state));
     }
     this.state.players.forEach(player => this.describeWeapon(player));
+    this.lifecycle = new PlayingState();
+    this.lifecycle.enter(this);
   }
 
   public removePlayer(playerId: number): void {
@@ -83,6 +90,7 @@ export class Game {
     this.arrows = this.arrows.filter(arrow => arrow.ownerId !== playerId);
     this.cheats.delete(playerId);
     this.cheatReceivers.delete(playerId);
+    this.checkpoints.delete(playerId);
   }
 
   /** Command client. */
@@ -108,6 +116,16 @@ export class Game {
     const player = this.state.players.find(p => p.id === playerId);
     const receiver = this.cheatReceivers.get(playerId);
     if (!player || !receiver || this.state.phase !== 'playing') return 'The console only works during a game.';
+    const normalized = text.trim().toLowerCase();
+    if (normalized === 'save') {
+      this.checkpoints.set(playerId, new PlayerCheckpoint(player).save());
+      return 'Checkpoint saved.';
+    }
+    if (normalized === 'restore') {
+      const memento = this.checkpoints.get(playerId);
+      const restored = memento ? new PlayerCheckpoint(player).restore(memento) : false;
+      return restored ? 'Checkpoint restored.' : 'No checkpoint saved.';
+    }
     const context = new GameConsoleContext(player, this.state, receiver);
     try {
       parseCommand(text.slice(0, 100)).interpret(context);
@@ -139,26 +157,35 @@ export class Game {
   }
 
   public update(dt: number): void {
-    const state = this.state;
-    state.effects = [];
-    if (state.phase !== 'playing') return;
+    this.state.effects = [];
+    this.lifecycle.update(this, dt);
+  }
 
+  /** Used by PlayingState only. */
+  public runPlayingTick(dt: number): void {
+    const state = this.state;
     state.banner = Math.max(0, state.banner - dt);
     for (const player of state.players) this.updatePlayer(player, dt);
     this.updateArrows(dt);
     state.arrows = this.arrows;
     for (const enemy of state.enemies) this.updateEnemy(enemy, dt);
 
-    if (state.players.every(p => p.hp <= 0)) {
-      state.phase = 'over';
-    } else if (state.enemies.length === 0) {
-      if (state.level >= LAST_LEVEL) state.phase = 'over';
-      else this.startNextFloor();
-    }
+    if (state.players.every(player => player.hp <= 0)) this.setLifecycleState(new DefeatState());
+    else if (state.enemies.length === 0) this.setLifecycleState(state.level >= LAST_LEVEL ? new VictoryState() : new FloorTransitionState());
   }
 
+  /** State Context operation: switches behaviour, then lets the new state initialise itself. */
+  public setLifecycleState(next: GameLifecycleState): void {
+    this.lifecycle = next;
+    next.enter(this);
+  }
+
+  /** FloorTransitionState clears queued movement so players cannot move during the transition. */
+  public clearQueuedMoves(): void { this.moves.forEach(moves => { moves.length = 0; }); }
+
   /** New maze and enemies; players back to the start room. */
-  private startNextFloor(): void {
+  /** Called by FloorTransitionState after its short transition delay. */
+  public beginNextFloor(): void {
     const state = this.state;
     state.level++;
     this.theme = themeForLevel(state.level);
