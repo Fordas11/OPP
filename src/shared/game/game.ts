@@ -3,19 +3,20 @@ import { ConsoleError, parseCommand } from '../console/interpreter.js';
 import { GameConsoleContext } from '../console/gameConsoleContext.js';
 import { ConsoleContextProxy } from '../console/consoleProxy.js';
 import { createDamageChain } from '../damage/damageChain.js';
-import { CollectPickupVisitor, DescribePickupVisitor, NeedsPickupVisitor, type Pickup } from '../pickups/pickups.js';
+import { CollectPickupVisitor, DescribePickupVisitor, NeedsPickupVisitor, restorePickup, type Pickup } from '../pickups/pickups.js';
 import { DIFFICULTIES, MOVE_STEP, SWING_TIME, type Difficulty } from '../core/constants.js';
 import { createEnemies, createPickups, playerSpawn } from './level.js';
 import { createMazeLayout, isWallAt } from '../maze/maze.js';
 import { distance } from '../core/math.js';
-import { ARROW_PROTOTYPE, SPLIT_ANGLE, SPLIT_FROM_LEVEL, type Arrow } from '../weapons/arrow.js';
+import { ARROW_PROTOTYPE, Arrow, SPLIT_ANGLE, SPLIT_FROM_LEVEL } from '../weapons/arrow.js';
 import { canSee, hasClearLine, moveBody, movePlayer, type MoveKeys } from './movement.js';
 import type { Enemy, GameState, Player, PlayerInput } from '../core/types.js';
 import { strategyFor } from '../enemies/enemyStrategies.js';
 import { EffectObserver, GameEventPublisher } from '../events/gameEvents.js';
 import { themeForLevel, visualsFrom, type FloorRules, type ThemeFactory } from '../themes/themeFactory.js';
 import { Sword, UPGRADES, type Weapon } from '../weapons/weapon.js';
-import { PlayerCheckpoint, type PlayerMemento } from './playerMemento.js';
+import { GameCheckpoint, type GameMemento } from './gameMemento.js';
+import { EnemyFactory } from '../enemies/enemyFactory.js';
 import { DefeatState, FloorTransitionState, PlayingState, type GameLifecycleState, VictoryState } from './gameLifecycleState.js';
 
 const NO_INPUT: PlayerInput = { up: false, down: false, left: false, right: false, aim: 0, attack: false, shoot: false, seq: 0 };
@@ -37,8 +38,8 @@ export class Game {
   private readonly upgradesEarned = new Map<number, number>();
   private readonly cheats = new Map<number, CheatInvoker>();
   private readonly cheatReceivers = new Map<number, CheatReceiver>();
-  /** Caretaker: keeps opaque mementos, but cannot inspect their contents. */
-  private readonly checkpoints = new Map<number, PlayerMemento>();
+  /** Caretaker: tokens are scoped to this room and their data stays opaque. */
+  private readonly checkpoints = new Map<number, GameMemento>();
   private arrows: Arrow[] = [];
   private pickups: Pickup[];
   private readonly damageChain = createDamageChain();
@@ -46,7 +47,7 @@ export class Game {
   private floorRules: FloorRules;
   private lifecycle: GameLifecycleState;
 
-  public constructor(difficulty: Difficulty, playerIds: number[]) {
+  public constructor(difficulty: Difficulty, playerIds: number[], private readonly roomCode: string) {
     this.settings = DIFFICULTIES[difficulty];
     this.theme = themeForLevel(1);
     this.floorRules = this.theme.createFloorRules();
@@ -91,7 +92,9 @@ export class Game {
     this.arrows = this.arrows.filter(arrow => arrow.ownerId !== playerId);
     this.cheats.delete(playerId);
     this.cheatReceivers.delete(playerId);
-    this.checkpoints.delete(playerId);
+    // Every room snapshot contains all members. Once membership changes, no
+    // saved snapshot is valid: restoring it could bring an absent player back.
+    this.checkpoints.clear();
   }
 
   /** Command client. */
@@ -119,13 +122,16 @@ export class Game {
     if (!player || !receiver || this.state.phase !== 'playing') return 'The console only works during a game.';
     const normalized = text.trim().toLowerCase();
     if (normalized === 'save') {
-      this.checkpoints.set(playerId, new PlayerCheckpoint(player).save());
-      return 'Checkpoint saved.';
+      const checkpoint = new GameCheckpoint(this.roomCode);
+      this.checkpoints.set(playerId, checkpoint.save(this.state, this.pickups, this.arrows.map(arrow => arrow.toSnapshot()), this.upgradesEarned));
+      return `Checkpoint saved for room ${this.roomCode}.`;
     }
     if (normalized === 'restore') {
       const memento = this.checkpoints.get(playerId);
-      const restored = memento ? new PlayerCheckpoint(player).restore(memento) : false;
-      return restored ? 'Checkpoint restored.' : 'No checkpoint saved.';
+      const snapshot = memento ? new GameCheckpoint(this.roomCode).restore(memento) : undefined;
+      if (!snapshot) return 'No checkpoint for this room.';
+      this.restoreCheckpoint(snapshot);
+      return `Checkpoint restored for room ${this.roomCode}.`;
     }
     const real = new GameConsoleContext(player, this.state, receiver);
     // Proxy: the interpreter only sees the proxy, which checks rights and limits before the real context.
@@ -207,6 +213,40 @@ export class Game {
     this.arrows = [];
     state.arrows = [];
     state.banner = 2.2;
+  }
+
+  /** Restores the full room, including every enemy and all floor objects. */
+  private restoreCheckpoint(snapshot: {
+    state: GameState;
+    arrows: ReturnType<Arrow['toSnapshot']>[];
+    upgrades: Array<[number, number]>;
+  }): void {
+    const restored = structuredClone(snapshot.state);
+    const enemyFactory = new EnemyFactory();
+    restored.enemies = restored.enemies.map(enemy => enemyFactory.restore(enemy));
+    this.pickups = restored.pickups.map(restorePickup);
+    restored.pickups = this.pickups;
+    this.arrows = snapshot.arrows.map(Arrow.fromSnapshot);
+    restored.arrows = this.arrows;
+    restored.effects = [];
+    Object.assign(this.state, restored);
+
+    this.theme = themeForLevel(this.state.level);
+    this.floorRules = this.theme.createFloorRules();
+    this.upgradesEarned.clear();
+    this.weapons.clear();
+    for (const [id, count] of snapshot.upgrades) this.upgradesEarned.set(id, count);
+    this.cheats.clear();
+    this.cheatReceivers.clear();
+    for (const player of this.state.players) {
+      let weapon: Weapon = new Sword();
+      for (let index = 0; index < (this.upgradesEarned.get(player.id) ?? 0); index++) weapon = new UPGRADES[index](weapon);
+      this.weapons.set(player.id, weapon);
+      this.cheats.set(player.id, new CheatInvoker());
+      this.cheatReceivers.set(player.id, new CheatReceiver(player, this.state));
+      this.describeWeapon(player);
+      this.moves.get(player.id)!.length = 0;
+    }
   }
 
   /** Decorator: wraps the weapon in an upgrade every few kills. */

@@ -32,4 +32,13 @@ export class EnemyFactory {
     skeleton: new SkeletonEnemy(), runner: new RunnerEnemy(), brute: new BruteEnemy(),
   };
   public create(kind: EnemyKind, position: Point, level: number): Enemy { return this.products[kind].create(position, level); }
+
+  /** Rebuilds the Flyweight-backed instance without losing its mutable combat state. */
+  public restore(snapshot: Enemy): Enemy {
+    const type = EnemyTypeFactory.getType(snapshot.kind, snapshot.r, snapshot.maxHp, snapshot.speed);
+    const enemy = new EnemyInstance(snapshot.id, snapshot.x, snapshot.y, snapshot.hp, snapshot.attackTimer, snapshot.wobble, snapshot.wanderAngle, snapshot.wanderTime, type);
+    enemy.hit = snapshot.hit;
+    nextId = Math.max(nextId, snapshot.id + 1);
+    return enemy;
+  }
 }

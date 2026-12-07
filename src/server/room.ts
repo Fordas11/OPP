@@ -90,7 +90,7 @@ export class Room implements GameCollection<Member> {
 
   private begin(): void {
     this.stopTimer();
-    this.game = new Game(this.difficulty, this.members.map(member => member.id));
+    this.game = new Game(this.difficulty, this.members.map(member => member.id), this.code);
     for (const member of this.members) member.connection.send({ type: 'game-started', you: member.id });
     this.timer = setInterval(() => this.tick(), 1000 / TICK_RATE);
   }

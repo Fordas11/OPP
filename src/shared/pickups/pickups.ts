@@ -90,6 +90,42 @@ export class ChestPickup extends Pickup {
   }
 }
 
+export interface PickupSnapshot extends PickupData {
+  children?: PickupSnapshot[];
+}
+
+/** Captures the nested chest contents that normal client JSON intentionally omits. */
+export function snapshotPickup(pickup: Pickup): PickupSnapshot {
+  const snapshot: PickupSnapshot = {
+    kind: pickup.kind,
+    x: pickup.x,
+    y: pickup.y,
+    amount: pickup.amount,
+  };
+  if (pickup instanceof ChestPickup) {
+    snapshot.children = [];
+    for (let index = 0; index < pickup.childCount(); index++) {
+      const child = pickup.getChild(index);
+      if (child) snapshot.children.push(snapshotPickup(child));
+    }
+  }
+  return snapshot;
+}
+
+/** Restores snapshot data to real Visitor elements, including nested chests. */
+export function restorePickup(data: PickupSnapshot): Pickup {
+  switch (data.kind) {
+    case 'heart': return new HeartPickup(data.x, data.y);
+    case 'ammo': return new AmmoPickup(data.x, data.y);
+    case 'shield': return new ShieldPickup(data.x, data.y);
+    case 'chest': {
+      const chest = new ChestPickup(data.x, data.y);
+      for (const child of data.children ?? []) chest.add(restorePickup(child));
+      return chest;
+    }
+  }
+}
+
 /** Visitor 1: would this player gain anything? If not, the item stays for a teammate. */
 export class NeedsPickupVisitor implements PickupVisitor<boolean> {
   public constructor(private readonly player: Player) {}
