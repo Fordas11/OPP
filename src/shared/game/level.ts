@@ -3,7 +3,7 @@ import { EnemyFactory, type EnemyKind } from '../enemies/enemyFactory.js';
 import { startPoint, tileCenter } from '../maze/maze.js';
 import { cellCenters } from '../maze/mazeCells.js';
 import type { Enemy, IceTile } from '../core/types.js';
-import { AmmoPickup, HeartPickup, ShieldPickup, type Pickup } from '../pickups/pickups.js';
+import { AmmoPickup, ChestPickup, HeartPickup, ShieldPickup, type Pickup } from '../pickups/pickups.js';
 
 const MIN_DISTANCE_FROM_START = 190;
 
@@ -61,5 +61,20 @@ export function createPickups(level: number, maze: string[], specialTiles: IceTi
   for (let i = 0; i < hearts; i++) pickups.push(new HeartPickup(spots[i].x, spots[i].y));
   pickups.push(new AmmoPickup(spots[hearts].x, spots[hearts].y));
   if (level >= 2) pickups.push(new ShieldPickup(spots[hearts + 1].x, spots[hearts + 1].y));
+  if (level >= 3) pickups.push(createChest(level, spots[hearts + 2]));
   return pickups;
+}
+
+/** Composite: from floor 3 a chest with a heart and arrows; from floor 4 it also holds a smaller chest. */
+function createChest(level: number, spot: Point): Pickup {
+  const chest = new ChestPickup(spot.x, spot.y);
+  chest.add(new HeartPickup(spot.x, spot.y));
+  chest.add(new AmmoPickup(spot.x, spot.y));
+  if (level >= 4) {
+    const small = new ChestPickup(spot.x, spot.y);
+    small.add(new ShieldPickup(spot.x, spot.y));
+    small.add(new AmmoPickup(spot.x, spot.y));
+    chest.add(small);
+  }
+  return chest;
 }

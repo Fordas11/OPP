@@ -1,6 +1,7 @@
 import { CHEAT_CODES, CheatInvoker, CheatReceiver } from '../cheats/cheats.js';
 import { ConsoleError, parseCommand } from '../console/interpreter.js';
 import { GameConsoleContext } from '../console/gameConsoleContext.js';
+import { ConsoleContextProxy } from '../console/consoleProxy.js';
 import { createDamageChain } from '../damage/damageChain.js';
 import { CollectPickupVisitor, DescribePickupVisitor, NeedsPickupVisitor, type Pickup } from '../pickups/pickups.js';
 import { DIFFICULTIES, MOVE_STEP, SWING_TIME, type Difficulty } from '../core/constants.js';
@@ -104,18 +105,20 @@ export class Game {
   }
 
   /** Interpreter client: runs a console line for one player and returns the answer. */
-  public runConsole(playerId: number, text: string): string {
+  public runConsole(playerId: number, isHost: boolean, text: string): string {
     const player = this.state.players.find(p => p.id === playerId);
     const receiver = this.cheatReceivers.get(playerId);
     if (!player || !receiver || this.state.phase !== 'playing') return 'The console only works during a game.';
-    const context = new GameConsoleContext(player, this.state, receiver);
+    const real = new GameConsoleContext(player, this.state, receiver);
+    // Proxy: the interpreter only sees the proxy, which checks rights and limits before the real context.
+    const context = new ConsoleContextProxy(real, { playerId, isHost }, () => this.state.enemies.length);
     try {
       parseCommand(text.slice(0, 100)).interpret(context);
     } catch (error) {
       if (!(error instanceof ConsoleError)) throw error;
       context.say(error.message);
     }
-    return context.lines.join(' ');
+    return real.lines.join(' ');
   }
 
   /** Stores the input and queues it as one movement step. Clicks stay until used. */
@@ -235,7 +238,7 @@ export class Game {
     }
   }
 
-  /** Visitors: pick up the first item here that the player can use. */
+  /** Visitors: pick up the first item here that the player can use. Composite client: a chest is handled like any other item. */
   private collectPickup(player: Player): void {
     const needs = new NeedsPickupVisitor(player);
     const pickup = this.pickups.find(item => distance(player, item) < player.r + 14 && item.accept(needs));

@@ -92,7 +92,30 @@ function drawFloorTile(ctx: CanvasRenderingContext2D, x: number, y: number, fill
 function drawPickup(ctx: CanvasRenderingContext2D, pickup: PickupData): void {
   if (pickup.kind === 'heart') drawHeart(ctx, pickup.x, pickup.y);
   else if (pickup.kind === 'ammo') drawArrowBundle(ctx, pickup.x, pickup.y);
+  else if (pickup.kind === 'chest') drawChest(ctx, pickup.x, pickup.y);
   else drawShieldItem(ctx, pickup.x, pickup.y);
+}
+
+function drawChest(ctx: CanvasRenderingContext2D, x: number, y: number): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#7a4a22';
+  ctx.fillRect(-15, -6, 30, 18); // box
+  ctx.fillStyle = '#93592a';
+  ctx.beginPath();
+  ctx.moveTo(-15, -6);
+  ctx.quadraticCurveTo(0, -20, 15, -6); // lid
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#e8b64c';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-15, -6, 30, 18);
+  ctx.beginPath();
+  ctx.moveTo(-15, -6); ctx.lineTo(15, -6);
+  ctx.stroke();
+  ctx.fillStyle = '#e8b64c';
+  ctx.fillRect(-3, -8, 6, 7); // lock
+  ctx.restore();
 }
 
 function drawHeart(ctx: CanvasRenderingContext2D, x: number, y: number): void {

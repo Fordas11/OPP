@@ -66,7 +66,9 @@ export class Room implements GameCollection<Member> {
 
   public handleConsole(socket: WebSocket, text: string): void {
     const member = this.findMember(socket);
-    if (member && this.game) member.connection.send({ type: 'console', text: this.game.runConsole(member.id, text) });
+    if (!member || !this.game) return;
+    const isHost = this.members[0] === member; // the first member is the host
+    member.connection.send({ type: 'console', text: this.game.runConsole(member.id, isHost, text) });
   }
 
   public undoCheat(socket: WebSocket): void {

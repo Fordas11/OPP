@@ -42,13 +42,18 @@ Atidaryk `http://localhost:3000`. Vienas žaidėjas sukuria kambarį, kiti prisi
 
 | # | Šablonas | Kur | Kam |
 | --- | --- | --- | --- |
-| 7 | Chain of Responsibility | `shared/damage/damageChain.ts` | žalos taisyklių grandinė: god mode → neliečiamumas → skydas → gyvybės |
-| 8 | Visitor | `shared/pickups/pickups.ts` | trys veiksmai su daiktais ant grindų: ar reikalingas, paimti, aprašyti |
-| 9 | Interpreter | `shared/console/interpreter.ts` | žaidimo konsolės komandų kalba |
+| 13 | Chain of Responsibility | `shared/damage/damageChain.ts` | žalos taisyklių grandinė: god mode → neliečiamumas → skydas → gyvybės |
+| 14 | Visitor | `shared/pickups/pickups.ts` | trys veiksmai su daiktais ant grindų: ar reikalingas, paimti, aprašyti |
+| 15 | Interpreter | `shared/console/interpreter.ts` | žaidimo konsolės komandų kalba |
+| 16 | Template Method | `shared/themes/floorRules.ts` | vienoda aukšto taisyklių tikrinimo tvarka |
+| 17 | Iterator | `shared/core/iterator.ts` | ėjimas per kambario narius, kambarius ir labirinto langelius |
+| 18 | Flyweight | `shared/enemies/enemyFlyweight.ts` | bendri vienos rūšies priešų duomenys |
+| 19 | Proxy | `shared/console/consoleProxy.ts` | konsolės apsauga: `god`, `freeze`, `spawn` tik host'ui, ne daugiau kaip 30 priešų, komandų žurnalas |
+| 20 | Composite | `shared/pickups/pickups.ts` | lobio skrynia (`ChestPickup`) laiko kitus daiktus, net kitą skrynią; žaidimas ją apdoroja kaip paprastą daiktą |
 
 ## Daiktai ir skydas
 
-Ant grindų guli trijų rūšių daiktai: širdis (+2 gyvybės), strėlių ryšulys (+8 strėlės) ir nuo 2 aukšto skydas (+1 krūvis, daugiausiai 2). Daiktas paimamas tik jei jis žaidėjui naudingas (pvz. pilnų gyvybių riteris širdies neima – ji lieka draugui). Skydas užblokuoja vieną skeleto smūgį.
+Ant grindų guli trijų rūšių daiktai: širdis (+2 gyvybės), strėlių ryšulys (+8 strėlės) ir nuo 2 aukšto skydas (+1 krūvis, daugiausiai 2). Daiktas paimamas tik jei jis žaidėjui naudingas (pvz. pilnų gyvybių riteris širdies neima – ji lieka draugui). Skydas užblokuoja vieną skeleto smūgį. Nuo 3 aukšto atsiranda lobio skrynia (širdis + strėlės), o nuo 4 aukšto joje yra dar viena mažesnė skrynia (skydas + strėlės). Skrynia paimama, jei bent vienas jos daiktas naudingas.
 
 ## Konsolė
 
@@ -59,9 +64,9 @@ Ant grindų guli trijų rūšių daiktai: širdis (+2 gyvybės), strėlių ryšu
 | `help` | komandų sąrašas |
 | `heal` | pilnos gyvybės |
 | `speed 100..500` | greitis |
-| `god on/off` | nemirtingumas |
-| `freeze on/off` | sustabdo priešus |
-| `spawn skeleton/runner/brute [1..5]` | sukuria priešų |
+| `god on/off` | nemirtingumas (tik host'as) |
+| `freeze on/off` | sustabdo priešus (tik host'as) |
+| `spawn skeleton/runner/brute [1..5]` | sukuria priešų (tik host'as, iki 30 priešų) |
 | `give arrows [1..20]` / `give shield [1..2]` | strėlės / skydas |
 | `repeat 1..5 <komanda>` | kartoja komandą |
 
