@@ -48,7 +48,7 @@ export interface Enemy {
 
 export interface IceTile { col: number; row: number; }
 /** An item lying on the floor. */
-export interface PickupData { kind: 'heart' | 'ammo' | 'shield'; x: number; y: number; amount: number; }
+export interface PickupData { kind: 'heart' | 'ammo' | 'shield' | 'chest'; x: number; y: number; amount: number; }
 
 /** A particle burst. */
 export interface Effect {
